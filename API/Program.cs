@@ -5,12 +5,14 @@ using DATA.Context;
 using Microsoft.OpenApi.Models;
 using StartMyNewApp.Domain.Handlers;
 using StartMyNewApp.Domain.MappingProfiles;
+using StartMyNewApp.Services; // Add namespace for the FileService
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container
 builder.Services.AddControllers();
 
+// Configure the database context
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection"),
@@ -29,6 +31,9 @@ builder.Services.AddScoped(typeof(UpdateGenericHandler<,>));
 builder.Services.AddScoped(typeof(DeleteGenericHandler<>));
 builder.Services.AddScoped(typeof(GetGenericHandler<,>));
 builder.Services.AddScoped(typeof(GetListGenericHandler<,>));
+
+// Register the FileService
+builder.Services.AddScoped<IFileService, FileService>();
 
 // Add Swagger services for API documentation
 builder.Services.AddSwaggerGen(c =>
@@ -64,8 +69,8 @@ if (app.Environment.IsDevelopment())
     app.UseDeveloperExceptionPage();
 }
 
-// Enable static file serving (for hosting frontend assets if needed)
-app.UseStaticFiles();
+// Enable static file serving for uploads and frontend assets
+app.UseStaticFiles(); // Ensure wwwroot folder is accessible
 
 // Enable Swagger for API documentation
 app.UseSwagger();
@@ -78,7 +83,7 @@ app.UseSwaggerUI(c =>
 // Apply CORS policy
 app.UseCors("AllowLocalhostAndRender");
 
-// Use HTTPS redirection (comment out if Render handles HTTPS)
+// Use HTTPS redirection (optional, depending on hosting environment)
 app.UseHttpsRedirection();
 
 // Apply authorization middleware

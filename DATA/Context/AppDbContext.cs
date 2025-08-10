@@ -1,5 +1,9 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using StartMyNewApp.Domain.Models;
+using StartMyNewApp.Domain.Interface;
+using System.Linq.Expressions;
+using System.Text.Json;
 
 namespace DATA.Context
 {
@@ -17,13 +21,43 @@ namespace DATA.Context
         public DbSet<Wishlist> Wishlists { get; set; }
         public DbSet<Amenity> Amenities { get; set; }
         public DbSet<Message> Messages { get; set; }
-        public DbSet<Notification> Notifications { get; set; } // Added DbSet for Notification
+        public DbSet<Notification> Notifications { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
 
-            // Configure primary keys
+            // ---- Global soft-delete filter
+            foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            {
+                var clr = entityType.ClrType;
+                if (typeof(ISoftDeletable).IsAssignableFrom(clr))
+                {
+                    var param = Expression.Parameter(clr, "e");
+                    var isDeletedProp = Expression.Property(param, nameof(ISoftDeletable.IsDeleted));
+                    var body = Expression.Equal(isDeletedProp, Expression.Constant(false));
+                    var lambda = Expression.Lambda(body, param);
+                    modelBuilder.Entity(clr).HasQueryFilter(lambda);
+                }
+            }
+
+            // ---- Create ValueComparer OUTSIDE of expression tree
+            var stringListComparer = new ValueComparer<List<string>>(
+                (c1, c2) => (c1 ?? new List<string>()).SequenceEqual(c2 ?? new List<string>()),
+                c => (c ?? new List<string>()).Aggregate(0, (a, v) => HashCode.Combine(a, v != null ? v.GetHashCode() : 0)),
+                c => c == null ? new List<string>() : new List<string>(c)
+            );
+
+            // ---- Store ImagePaths as JSON
+            modelBuilder.Entity<HotelArticle>()
+                .Property(h => h.ImagePaths)
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v ?? new List<string>(), (JsonSerializerOptions?)null),
+                    v => JsonSerializer.Deserialize<List<string>>(v, (JsonSerializerOptions?)null) ?? new List<string>()
+                )
+                .Metadata.SetValueComparer(stringListComparer);
+
+            // ---- Keys
             modelBuilder.Entity<HotelArticle>().HasKey(h => h.HotelID);
             modelBuilder.Entity<Comment>().HasKey(c => c.IdComment);
             modelBuilder.Entity<User>().HasKey(u => u.IdUser);
@@ -36,18 +70,12 @@ namespace DATA.Context
             modelBuilder.Entity<Message>().HasKey(m => m.MessageId);
             modelBuilder.Entity<Notification>().HasKey(n => n.NotificationId);
 
-            // Define relationships with cascade or restrict deletion as needed
+            // ---- Relationships
             modelBuilder.Entity<Comment>()
                 .HasOne(c => c.HotelArticle)
                 .WithMany(h => h.Comments)
                 .HasForeignKey(c => c.HotelID)
                 .OnDelete(DeleteBehavior.Cascade);
-
-            modelBuilder.Entity<Comment>()
-                .HasOne(c => c.User)
-                .WithMany(u => u.Comments)
-                .HasForeignKey(c => c.UserId)
-                .OnDelete(DeleteBehavior.NoAction);
 
             modelBuilder.Entity<Booking>()
                 .HasOne(b => b.User)
@@ -55,54 +83,13 @@ namespace DATA.Context
                 .HasForeignKey(b => b.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            modelBuilder.Entity<Booking>()
-                .HasOne(b => b.HotelArticle)
-                .WithMany(h => h.Bookings)
-                .HasForeignKey(b => b.HotelID)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            modelBuilder.Entity<Booking>()
-                .HasOne(b => b.Room)
-                .WithMany(r => r.Bookings)
-                .HasForeignKey(b => b.RoomId)
-                .OnDelete(DeleteBehavior.Cascade);
-
             modelBuilder.Entity<Room>()
                 .HasOne(r => r.HotelArticle)
                 .WithMany(h => h.Rooms)
                 .HasForeignKey(r => r.HotelId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            modelBuilder.Entity<Payment>()
-                .HasOne(p => p.User)
-                .WithMany(u => u.Payments)
-                .HasForeignKey(p => p.UserId)
-                .OnDelete(DeleteBehavior.Restrict);
-
-            modelBuilder.Entity<Payment>()
-                .HasOne(p => p.Booking)
-                .WithMany(b => b.Payments)
-                .HasForeignKey(p => p.BookingId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            modelBuilder.Entity<Wishlist>()
-                .HasOne(w => w.User)
-                .WithMany(u => u.Wishlists)
-                .HasForeignKey(w => w.UserId)
-                .OnDelete(DeleteBehavior.NoAction);
-
-            modelBuilder.Entity<Wishlist>()
-                .HasOne(w => w.HotelArticle)
-                .WithMany(h => h.Wishlists)
-                .HasForeignKey(w => w.HotelId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            modelBuilder.Entity<Amenity>()
-                .HasOne(a => a.HotelArticle)
-                .WithMany(h => h.Amenities)
-                .HasForeignKey(a => a.HotelId)
-                .OnDelete(DeleteBehavior.Cascade);
-
+            // Message Sender/Receiver
             modelBuilder.Entity<Message>()
                 .HasOne(m => m.Sender)
                 .WithMany(u => u.SentMessages)
@@ -115,13 +102,7 @@ namespace DATA.Context
                 .HasForeignKey(m => m.ReceiverId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            modelBuilder.Entity<Notification>()
-                .HasOne(n => n.User)
-                .WithMany(u => u.Notifications)
-                .HasForeignKey(n => n.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            // Configure decimal precision for specific properties
+            // ---- Decimal precision
             modelBuilder.Entity<Payment>()
                 .Property(p => p.TotalAmount)
                 .HasColumnType("decimal(18, 2)");
@@ -130,7 +111,7 @@ namespace DATA.Context
                 .Property(r => r.Price)
                 .HasColumnType("decimal(18, 2)");
 
-            // Add indexes if necessary (e.g., UserId for frequently queried columns)
+            // ---- Indexes
             modelBuilder.Entity<Booking>().HasIndex(b => b.UserId);
             modelBuilder.Entity<Comment>().HasIndex(c => c.UserId);
         }

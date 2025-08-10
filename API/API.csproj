@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
-
 	<PropertyGroup>
 		<TargetFramework>net8.0</TargetFramework>
 		<Nullable>enable</Nullable>
@@ -27,14 +26,14 @@
 		<PackageReference Include="Swashbuckle.AspNetCore" Version="6.7.3" />
 	</ItemGroup>
 
-	<!-- Reference Infra, DATA, and Domain projects -->
 	<ItemGroup>
 		<ProjectReference Include="..\DATA\DATA.csproj" />
 		<ProjectReference Include="..\Domain\Domain.csproj" />
 		<ProjectReference Include="..\Infra\Infra.csproj" />
 	</ItemGroup>
-	<ItemGroup>
-	  <Folder Include="wwwroot\uploads\" />
-	</ItemGroup>
 
+	<!-- EXCLUDE the demo folder to avoid duplicate static assets -->
+	<ItemGroup>
+		<Content Remove="wwwroot\uploads\hotels-demo\**\*" />
+	</ItemGroup>
 </Project>

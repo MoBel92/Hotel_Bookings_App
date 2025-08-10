@@ -2,17 +2,19 @@
 {
     public class Message
     {
-        public int MessageId { get; set; } 
-        public int SenderId { get; set; } // Foreign key to User (sender)
-        public int ReceiverId { get; set; } // Foreign key to User (receiver)
-        public string MessageBody { get; set; } = string.Empty; 
-        public DateTime SentDate { get; set; } = DateTime.Now; // Date the message was sent
-        public bool IsRead { get; set; } = false; // Read status of the message
+        public int MessageId { get; set; }
 
-        // Navigation properties
-        public virtual User Sender { get; set; } = null!; // Navigation to sender
-        public virtual User Receiver { get; set; } = null!; // Navigation to receiver
+        // FKs to the SAME principal (User)
+        public int SenderId { get; set; }
+        public int ReceiverId { get; set; }
+
+        public string MessageBody { get; set; } = string.Empty;
+        public DateTime SentDate { get; set; } = DateTime.UtcNow;
+        public bool IsRead { get; set; } = false;
+
+        // Navs
+        public virtual User Sender { get; set; } = null!;
+        public virtual User Receiver { get; set; } = null!;
     }
 }
-
 

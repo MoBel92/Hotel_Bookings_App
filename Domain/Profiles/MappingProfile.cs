@@ -15,19 +15,19 @@ namespace StartMyNewApp.Domain.MappingProfiles
 
             // HotelArticle mappings
             CreateMap<HotelArticleCreateDto, HotelArticle>()
-                .ForMember(dest => dest.ImagePaths, opt => opt.MapFrom(src => src.ImagePaths)); // Map ImagePaths
+                .ForMember(dest => dest.ImagePaths, opt => opt.MapFrom(src => src.ImagePaths));
 
-            // Conditional update: Update only non-null fields in HotelArticleUpdateDto
             CreateMap<HotelArticleUpdateDto, HotelArticle>()
                 .ForAllMembers(opts => opts.Condition((src, dest, srcMember) => srcMember != null));
 
-            // Mapping HotelArticle to its ReadDto
             CreateMap<HotelArticle, HotelArticleReadDto>()
-                .ForMember(dest => dest.OwnerName, opt => opt.MapFrom(src => src.Owner != null ? src.Owner.Name : "Unknown Owner"));
+                .ForMember(dest => dest.OwnerName,
+                    opt => opt.MapFrom(src => src.Owner != null ? src.Owner.Name : "Unknown Owner"));
 
             // Room mappings
             CreateMap<RoomCreateDto, Room>();
-            CreateMap<RoomUpdateDto, Room>();
+            CreateMap<RoomUpdateDto, Room>()
+                .ForAllMembers(opts => opts.Condition((src, dest, srcMember) => srcMember != null));
             CreateMap<Room, RoomReadDto>();
 
             // Payment mappings
@@ -64,8 +64,6 @@ namespace StartMyNewApp.Domain.MappingProfiles
             CreateMap<NotificationCreateDto, Notification>();
             CreateMap<NotificationUpdateDto, Notification>();
             CreateMap<Notification, NotificationReadDto>();
-
-            // Additional mappings can be added here as needed
         }
     }
 }

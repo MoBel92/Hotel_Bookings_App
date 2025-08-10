@@ -1,187 +1,134 @@
-﻿using Microsoft.AspNetCore.Mvc;
-using StartMyNewApp.Domain.Handlers;
+﻿using AutoMapper;
+
+using Microsoft.AspNetCore.Mvc;
 using StartMyNewApp.Domain.DTOs;
-using System.Linq;
 using StartMyNewApp.Domain.Models;
-using System.IO;
+using StartMyNewApp.Domain.Interface;
+using System.Threading.Tasks;
 
-[ApiController]
-[Route("api/[controller]")]
-public class HotelArticleController : ControllerBase
+
+
+namespace StartMyNewApp.Controllers
 {
-    private readonly AddGenericHandler<HotelArticle, HotelArticleCreateDto> _addHandler;
-    private readonly UpdateGenericHandler<HotelArticle, HotelArticleUpdateDto> _updateHandler;
-    private readonly DeleteGenericHandler<HotelArticle> _deleteHandler;
-    private readonly GetGenericHandler<HotelArticle, HotelArticleReadDto> _getHandler;
-    private readonly GetListGenericHandler<HotelArticle, HotelArticleReadDto> _getListHandler;
-    private readonly IWebHostEnvironment _webHostEnvironment;
-
-    public HotelArticleController(
-        AddGenericHandler<HotelArticle, HotelArticleCreateDto> addHandler,
-        UpdateGenericHandler<HotelArticle, HotelArticleUpdateDto> updateHandler,
-        DeleteGenericHandler<HotelArticle> deleteHandler,
-        GetGenericHandler<HotelArticle, HotelArticleReadDto> getHandler,
-        GetListGenericHandler<HotelArticle, HotelArticleReadDto> getListHandler,
-        IWebHostEnvironment webHostEnvironment)
+    [Route("api/[controller]")]
+    [ApiController]
+    public class HotelArticleController : ControllerBase
     {
-        _addHandler = addHandler;
-        _updateHandler = updateHandler;
-        _deleteHandler = deleteHandler;
-        _getHandler = getHandler;
-        _getListHandler = getListHandler;
-        _webHostEnvironment = webHostEnvironment;
-    }
+        private readonly IGenericRepository<HotelArticle> _hotelArticleRepository;
+        private readonly IMapper _mapper;
 
-    // GET: api/HotelArticle
-    [HttpGet]
-    public async Task<IActionResult> GetHotelArticles(string? sortBy = null, string? order = "asc")
-    {
-        var hotelArticles = await _getListHandler.Handle() ?? Enumerable.Empty<HotelArticleReadDto>();
-
-        // Add image paths for each hotel
-        foreach (var hotel in hotelArticles)
+        public HotelArticleController(IGenericRepository<HotelArticle> hotelArticleRepository, IMapper mapper)
         {
-            hotel.ImagePaths = GetHotelImagePaths(hotel.HotelName);
+            _hotelArticleRepository = hotelArticleRepository;
+            _mapper = mapper;
         }
 
-        // Sorting logic
-        if (!string.IsNullOrEmpty(sortBy))
+        // GET: api/HotelArticle
+        [HttpGet]
+        public async Task<IActionResult> GetHotelArticles()
         {
-            hotelArticles = sortBy.ToLower() switch
+            var hotelArticles = await _hotelArticleRepository.GetListAsync();
+            var hotelArticleDtos = _mapper.Map<IEnumerable<HotelArticleReadDto>>(hotelArticles);
+            return Ok(hotelArticleDtos);
+        }
+
+        // GET: api/HotelArticle/{id}
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetHotelArticle(int id)
+        {
+            var hotelArticle = await _hotelArticleRepository.GetAsync(id);
+            if (hotelArticle == null)
+                return NotFound();
+
+            var hotelArticleDto = _mapper.Map<HotelArticleReadDto>(hotelArticle);
+            return Ok(hotelArticleDto);
+        }
+
+        // POST: api/HotelArticle
+        [HttpPost]
+        public async Task<IActionResult> CreateHotelArticle([FromForm] HotelArticleCreateDto createDto)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            // Map DTO to model
+            var hotelArticle = _mapper.Map<HotelArticle>(createDto);
+
+            // Handle image uploads
+            if (createDto.NewImages.Any())
             {
-                "city" => order.ToLower() == "desc"
-                    ? hotelArticles.OrderByDescending(h => h.City ?? string.Empty)
-                    : hotelArticles.OrderBy(h => h.City ?? string.Empty),
-                "hotelstars" => order.ToLower() == "desc"
-                    ? hotelArticles.OrderByDescending(h => h.HotelStars)
-                    : hotelArticles.OrderBy(h => h.HotelStars),
-                _ => hotelArticles
-            };
-        }
-
-        return Ok(hotelArticles.ToList());
-    }
-
-    // GET: api/HotelArticle/{id}
-    [HttpGet("{id}")]
-    public async Task<IActionResult> GetHotelArticle(int id)
-    {
-        var hotelArticle = await _getHandler.Handle(id);
-        if (hotelArticle == null)
-        {
-            return NotFound();
-        }
-
-        // Add image paths for the specific hotel
-        hotelArticle.ImagePaths = GetHotelImagePaths(hotelArticle.HotelName);
-
-        return Ok(hotelArticle);
-    }
-
-    // POST: api/HotelArticle
-    [HttpPost]
-    public async Task<IActionResult> AddHotelArticle([FromForm] HotelArticleCreateDto dto)
-    {
-        if (dto == null)
-        {
-            return BadRequest("HotelArticle cannot be null");
-        }
-
-        // Process and save new images if provided
-        if (dto.NewImages != null && dto.NewImages.Count > 0)
-        {
-            var imagesFolderPath = Path.Combine(_webHostEnvironment.WebRootPath, "images", dto.HotelName);
-            if (!Directory.Exists(imagesFolderPath))
-            {
-                Directory.CreateDirectory(imagesFolderPath);
+                hotelArticle.ImagePaths = await SaveImagesAsync(createDto.NewImages);
             }
 
-            foreach (var image in dto.NewImages)
+            var newHotelId = await _hotelArticleRepository.AddAsync(hotelArticle);
+
+            return CreatedAtAction(nameof(GetHotelArticle), new { id = newHotelId }, hotelArticle);
+        }
+
+        // PUT: api/HotelArticle/{id}
+        [HttpPut("{id}")]
+        public async Task<IActionResult> UpdateHotelArticle(int id, [FromForm] HotelArticleUpdateDto updateDto)
+        {
+            if (!ModelState.IsValid || id != updateDto.HotelID)
+                return BadRequest();
+
+            var existingHotelArticle = await _hotelArticleRepository.GetAsync(id);
+            if (existingHotelArticle == null)
+                return NotFound();
+
+            // Map changes from DTO to existing model
+            _mapper.Map(updateDto, existingHotelArticle);
+
+            // Handle image uploads
+            if (updateDto.NewImages.Any())
             {
-                var filePath = Path.Combine(imagesFolderPath, image.FileName);
-                using (var stream = new FileStream(filePath, FileMode.Create))
+                var newPaths = await SaveImagesAsync(updateDto.NewImages);
+                existingHotelArticle.ImagePaths.AddRange(newPaths);
+            }
+
+            await _hotelArticleRepository.UpdateAsync(existingHotelArticle);
+            return NoContent();
+        }
+
+        // DELETE: api/HotelArticle/{id}
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> DeleteHotelArticle(int id)
+        {
+            var hotelArticle = await _hotelArticleRepository.GetAsync(id);
+            if (hotelArticle == null)
+                return NotFound();
+
+            await _hotelArticleRepository.DeleteAsync(hotelArticle);
+            return NoContent();
+        }
+
+        // Private helper method for image uploads
+        private async Task<List<string>> SaveImagesAsync(IEnumerable<IFormFile> images)
+        {
+            var imagePaths = new List<string>();
+            var uploadsFolder = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "images");
+
+            if (!Directory.Exists(uploadsFolder))
+                Directory.CreateDirectory(uploadsFolder);
+
+            foreach (var image in images)
+            {
+                if (image.Length > 0)
                 {
-                    await image.CopyToAsync(stream);
+                    var uniqueFileName = $"{Guid.NewGuid()}_{image.FileName}";
+                    var filePath = Path.Combine(uploadsFolder, uniqueFileName);
+
+                    using (var stream = new FileStream(filePath, FileMode.Create))
+                    {
+                        await image.CopyToAsync(stream);
+                    }
+
+                    imagePaths.Add($"/images/{uniqueFileName}");
                 }
-
-                // Add the new image path to ImagePaths
-                dto.ImagePaths.Add(image.FileName);
-            }
-        }
-
-        await _addHandler.Handle(dto);
-        return CreatedAtAction(nameof(GetHotelArticle), new { id = dto.HotelID }, dto);
-    }
-
-    // PUT: api/HotelArticle/{id}
-    [HttpPut("{id}")]
-    public async Task<IActionResult> UpdateHotelArticle(int id, [FromForm] HotelArticleUpdateDto dto)
-    {
-        if (dto == null || id != dto.HotelID)
-        {
-            return BadRequest("Hotel Article ID mismatch or the article is null.");
-        }
-
-        // Ensure ImagePaths is initialized before processing
-        dto.ImagePaths ??= new List<string>();
-
-        // Process new images if provided
-        if (dto.NewImages != null && dto.NewImages.Count > 0)
-        {
-            var imagesFolderPath = Path.Combine(_webHostEnvironment.WebRootPath, "images", dto.HotelName);
-            if (!Directory.Exists(imagesFolderPath))
-            {
-                Directory.CreateDirectory(imagesFolderPath);
             }
 
-            foreach (var image in dto.NewImages)
-            {
-                var filePath = Path.Combine(imagesFolderPath, image.FileName);
-                using (var stream = new FileStream(filePath, FileMode.Create))
-                {
-                    await image.CopyToAsync(stream);
-                }
-
-                // Add the new image path to ImagePaths
-                dto.ImagePaths.Add(image.FileName);
-            }
+            return imagePaths;
         }
-
-        // Ensure ImagePaths contains only valid paths
-        dto.ImagePaths = dto.ImagePaths?.Where(path => !string.IsNullOrWhiteSpace(path)).ToList() ?? new List<string>();
-
-        // Update the hotel article using the handler
-        await _updateHandler.Handle(dto);
-        return NoContent();
-    }
-
-    // DELETE: api/HotelArticle/{id}
-    [HttpDelete("{id}")]
-    public async Task<IActionResult> DeleteHotelArticle(int id)
-    {
-        await _deleteHandler.Handle(id);
-        return NoContent();
-    }
-
-    // Helper method to get image paths for a hotel
-    private List<string> GetHotelImagePaths(string hotelName)
-    {
-        if (string.IsNullOrWhiteSpace(hotelName))
-        {
-            return new List<string>(); // Return an empty list if the hotel name is invalid
-        }
-
-        var hotelImagesFolder = Path.Combine(_webHostEnvironment.WebRootPath, "images", hotelName);
-        if (!Directory.Exists(hotelImagesFolder))
-        {
-            return new List<string>(); // Return an empty list if the folder does not exist
-        }
-
-        // Generate full URLs for the images
-        var baseUrl = $"{Request.Scheme}://{Request.Host}/images/{hotelName}/";
-        return Directory.GetFiles(hotelImagesFolder)
-            .Select(filePath => baseUrl + Path.GetFileName(filePath)) // Generate full URLs
-            .ToList();
     }
 }
 

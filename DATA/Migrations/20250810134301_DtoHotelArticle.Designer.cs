@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace DATA.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20241113145535_dtohotelarticle")]
-    partial class dtohotelarticle
+    [Migration("20250810134301_DtoHotelArticle")]
+    partial class DtoHotelArticle
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -138,6 +138,9 @@ namespace DATA.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("HotelDescription")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -155,6 +158,9 @@ namespace DATA.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<bool>("IsAvailable")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
                     b.Property<int?>("OwnerId")
@@ -413,13 +419,13 @@ namespace DATA.Migrations
                     b.HasOne("StartMyNewApp.Domain.Models.HotelArticle", "HotelArticle")
                         .WithMany("Bookings")
                         .HasForeignKey("HotelID")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("StartMyNewApp.Domain.Models.Room", "Room")
                         .WithMany("Bookings")
                         .HasForeignKey("RoomId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("StartMyNewApp.Domain.Models.User", "User")
@@ -446,7 +452,7 @@ namespace DATA.Migrations
                     b.HasOne("StartMyNewApp.Domain.Models.User", "User")
                         .WithMany("Comments")
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.NoAction)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("HotelArticle");
@@ -458,7 +464,8 @@ namespace DATA.Migrations
                 {
                     b.HasOne("StartMyNewApp.Domain.Models.User", "Owner")
                         .WithMany("OwnedHotels")
-                        .HasForeignKey("OwnerId");
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Owner");
                 });
@@ -534,7 +541,7 @@ namespace DATA.Migrations
                     b.HasOne("StartMyNewApp.Domain.Models.User", "User")
                         .WithMany("Wishlists")
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.NoAction)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("HotelArticle");

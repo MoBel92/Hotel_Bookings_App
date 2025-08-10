@@ -2,7 +2,7 @@
 {
     public class Location
     {
-        public int IdLocation { get; set; } 
-        public string LocationName { get; set; } = string.Empty; 
+        public int IdLocation { get; set; }
+        public string LocationName { get; set; } = string.Empty;
     }
 }
